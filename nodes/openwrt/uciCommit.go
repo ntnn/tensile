@@ -28,9 +28,6 @@ type UCICommit struct {
 	// Config is the config to commit.
 	// Empty commits all configs.
 	Config string
-
-	// run executes uci with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 }
 
 // Identity implements [tensile.Identifier].
@@ -61,6 +58,7 @@ func (u *UCICommit) NeedsExecution(c tensile.Wire) (bool, tensile.Diff, error) {
 	if err != nil {
 		return false, nil, fmt.Errorf("uci changes: %w: %s", err, strings.TrimSpace(string(out)))
 	}
+	// uci answers blank output and exit code 0 when nothing is staged.
 	return len(bytes.TrimSpace(out)) > 0, nil, nil
 }
 
@@ -78,9 +76,6 @@ func (u *UCICommit) Execute(c tensile.Wire) (tensile.Diff, error) {
 }
 
 func (u *UCICommit) uci(ctx context.Context, args ...string) ([]byte, error) {
-	if u.run != nil {
-		return u.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus the managed config
 	return exec.CommandContext(ctx, "uci", args...).CombinedOutput()
 }

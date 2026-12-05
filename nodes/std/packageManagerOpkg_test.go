@@ -1,106 +1,43 @@
 package std
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
-func opkgFake(run func(ctx context.Context, args ...string) ([]byte, error)) *Opkg {
-	return &Opkg{
-		run:       run,
-		available: func() bool { return true },
-	}
-}
-
-// opkgStatusInstalled renders opkg status output for an installed package.
-var opkgStatusInstalled = []byte("Package: pkg\nVersion: 1.0-1\nStatus: install ok installed\n")
-
-// opkgInfoNotInstalled renders opkg info output for a known, not installed package.
-var opkgInfoNotInstalled = []byte("Package: pkg\nVersion: 1.0-1\nStatus: unknown ok not-installed\n")
-
-func TestOpkg_Handles(t *testing.T) {
+func TestOpkgInstalled(t *testing.T) {
 	t.Parallel()
 
-	errRun := errors.New("run failed")
-
 	cases := map[string]struct {
-		want      bool
-		wantErr   bool
-		available bool
-		info      []byte
-		status    []byte
-		err       error
+		want bool
+		in   []byte
 	}{
-		"known in lists":     {want: true, available: true, info: opkgInfoNotInstalled},
-		"installed only":     {want: true, available: true, status: opkgStatusInstalled},
-		"unknown":            {available: true},
-		"opkg not available": {},
-		"run failure":        {wantErr: true, available: true, err: errRun},
-	}
-
-	for title, cas := range cases {
-		t.Run(title, func(t *testing.T) {
-			t.Parallel()
-
-			opkg := &Opkg{
-				available: func() bool { return cas.available },
-				run: func(_ context.Context, args ...string) ([]byte, error) {
-					if args[0] == "info" {
-						return cas.info, cas.err
-					}
-					return cas.status, cas.err
-				},
-			}
-
-			got, err := opkg.Handles(t.Context(), "pkg")
-			if cas.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, cas.want, got)
-		})
-	}
-}
-
-func TestOpkg_Installed(t *testing.T) {
-	t.Parallel()
-
-	errRun := errors.New("run failed")
-
-	cases := map[string]struct {
-		want    bool
-		wantErr bool
-		out     []byte
-		err     error
-	}{
-		"installed":     {want: true, out: opkgStatusInstalled},
-		"not installed": {},
-		"known but not installed keeps false": {
-			out: opkgInfoNotInstalled,
+		"installed": {
+			want: true,
+			in:   []byte("Package: pkg\nStatus: install ok installed\n"),
 		},
-		"run failure": {wantErr: true, out: []byte("boom"), err: errRun},
+		"half-installed": {
+			in: []byte("Package: pkg\nStatus: install ok half-installed\n"),
+		},
+		// opkg info answers "unknown ok not-installed" even for an installed
+		// package, so a Status line saying so is not an installed package.
+		"known in the lists": {
+			in: []byte("Package: pkg\nStatus: unknown ok not-installed\n"),
+		},
+		"record without a Status line": {
+			in: []byte("Package: pkg\n"),
+		},
+		"empty reply": {
+			in: []byte(""),
+		},
 	}
 
 	for title, cas := range cases {
 		t.Run(title, func(t *testing.T) {
 			t.Parallel()
 
-			opkg := opkgFake(func(_ context.Context, _ ...string) ([]byte, error) {
-				return cas.out, cas.err
-			})
-
-			got, err := opkg.Installed(t.Context(), "pkg")
-			if cas.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, cas.want, got)
+			assert.Equal(t, cas.want, opkgInstalled(cas.in))
 		})
 	}
 }

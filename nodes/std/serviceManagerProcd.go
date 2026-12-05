@@ -20,9 +20,6 @@ const initDir = "/etc/init.d"
 
 // Procd manages services through /etc/init.d scripts on OpenWrt.
 type Procd struct {
-	// run executes /etc/init.d/<name> <verb> and returns the exit code and combined output.
-	// A non-nil error means the script could not be run at all.
-	run func(ctx context.Context, name, verb string) (int, []byte, error)
 	// available reports whether procd is present.
 	available func() bool
 	// dir overrides the init script directory.
@@ -111,9 +108,6 @@ func (p *Procd) transition(ctx context.Context, name, verb string) error {
 }
 
 func (p *Procd) initd(ctx context.Context, name, verb string) (int, []byte, error) {
-	if p.run != nil {
-		return p.run(ctx, name, verb)
-	}
 	//nolint:gosec // path is fixed, name is the managed service
 	out, err := exec.CommandContext(ctx, p.initDir()+"/"+name, verb).CombinedOutput()
 	if err != nil {

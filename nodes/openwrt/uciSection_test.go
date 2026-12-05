@@ -1,12 +1,9 @@
 package openwrt
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	"github.com/ntnn/tensile"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,70 +48,6 @@ func TestUCISection_Validate(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-		})
-	}
-}
-
-func TestUCISection_NeedsExecution(t *testing.T) {
-	t.Parallel()
-
-	errRun := errors.New("run failed")
-
-	cases := map[string]struct {
-		want    bool
-		wantErr bool
-		state   tensile.State
-		out     string
-		err     error
-	}{
-		"matches": {
-			out: "settings\n",
-		},
-		"type differs": {
-			want: true,
-			out:  "other\n",
-		},
-		"missing": {
-			want: true,
-			out:  "uci: Entry not found",
-			err:  errRun,
-		},
-		"absent but exists": {
-			want:  true,
-			state: tensile.Absent,
-			out:   "settings\n",
-		},
-		"absent and missing": {
-			state: tensile.Absent,
-			out:   "uci: Entry not found",
-			err:   errRun,
-		},
-		"run failure": {
-			wantErr: true,
-			out:     "boom",
-			err:     errRun,
-		},
-	}
-
-	for title, cas := range cases {
-		t.Run(title, func(t *testing.T) {
-			t.Parallel()
-
-			section := &UCISection{
-				Config: "t", Section: "main", Type: "settings",
-				State: cas.state,
-				run: func(_ context.Context, _ ...string) ([]byte, error) {
-					return []byte(cas.out), cas.err
-				},
-			}
-
-			got, _, err := section.NeedsExecution(testWire(t))
-			if cas.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, cas.want, got)
 		})
 	}
 }

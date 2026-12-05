@@ -16,8 +16,6 @@ func init() {
 
 // Apk manages packages through apk.
 type Apk struct {
-	// run executes apk with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 	// available reports whether apk is present.
 	available func() bool
 }
@@ -88,9 +86,6 @@ func exitedNonZero(err error) bool {
 }
 
 func (a *Apk) apk(ctx context.Context, args ...string) ([]byte, error) {
-	if a.run != nil {
-		return a.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus the package name
 	return exec.CommandContext(ctx, "apk", args...).CombinedOutput()
 }

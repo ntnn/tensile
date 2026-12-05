@@ -14,14 +14,10 @@ func init() {
 	RegisterPackageManager("apt", &Apt{})
 }
 
-// statusInstalled is the dpkg Status field of a fully installed package.
-const statusInstalled = "install ok installed"
-
 // Apt manages packages through apt.
 type Apt struct {
-	// run executes command with args and returns combined output.
-	run func(ctx context.Context, command string, args ...string) ([]byte, error)
 	// available reports whether apt is present.
+	// Test seam for hosts that have apt.
 	available func() bool
 }
 
@@ -60,7 +56,7 @@ func (a *Apt) Update(ctx context.Context) error {
 func (a *Apt) Installed(ctx context.Context, name string) (bool, error) {
 	out, err := a.apt(ctx, "dpkg-query", "-W", "-f=${Status}", name)
 	if err == nil {
-		return strings.TrimSpace(string(out)) == statusInstalled, nil
+		return statusTripleInstalled(string(out)), nil
 	}
 	if !unknownPackage(out) {
 		return false, fmt.Errorf("dpkg-query %q: %w: %s", name, err, strings.TrimSpace(string(out)))
@@ -96,9 +92,6 @@ func unknownPackage(out []byte) bool {
 // apt runs an apt tool. DEBIAN_FRONTEND keeps debconf and conffile prompts
 // from blocking a node that nobody is watching.
 func (a *Apt) apt(ctx context.Context, command string, args ...string) ([]byte, error) {
-	if a.run != nil {
-		return a.run(ctx, command, args...)
-	}
 	//nolint:gosec // command is a fixed tool name, args are fixed flags plus the package name
 	cmd := exec.CommandContext(ctx, command, args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
