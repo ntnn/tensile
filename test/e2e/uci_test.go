@@ -1,7 +1,9 @@
 package e2e
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ntnn/tensile/test/e2e/framework"
 	"github.com/stretchr/testify/assert"
@@ -16,11 +18,19 @@ func TestUci(t *testing.T) {
 			t.Parallel()
 
 			env := framework.SharedContainer(t, image, framework.Scenario{Name: "uci"})
+			waitForFirstBoot(t, env)
+
+			// clean slate: the wrt image stages and commits every
+			// config, so anything staged here was staged by
+			// provisioning
+			exit, out := env.Exec(t, "uci", "changes")
+			require.Zero(t, exit, out)
+			require.Empty(t, strings.TrimSpace(out), "first-boot provisioning left changes staged")
 
 			// seed tensile: main section with a removal-target option,
 			// an obsolete section, two anonymous host sections and a
 			// named one to keep; tensile2: empty config file
-			exit, out := env.Exec(t, "sh", "-c",
+			exit, out = env.Exec(t, "sh", "-c",
 				"touch /etc/config/tensile /etc/config/tensile2"+
 					" && uci set tensile.main=settings"+
 					" && uci set tensile.main.legacy=old"+
@@ -94,12 +104,44 @@ func TestUci(t *testing.T) {
 			exit, out = env.Exec(t, "grep", "-q", "option greet 'hi'", "/etc/config/tensile2")
 			assert.Zero(t, exit, "greet must be committed by the global handler: %s", out)
 
-			exit, out = env.Exec(t, "sh", "-c", "[ -z \"$(uci changes)\" ]")
-			assert.Zero(t, exit, "nothing may stay staged after commit: %s", out)
+			exit, out = env.Exec(t, "uci", "changes")
+			require.Zero(t, exit, out)
+			assert.Empty(t, strings.TrimSpace(out), "nothing may stay staged after commit")
 
 			// rerun must be a no-op
 			exit, out = env.RunScenario(t)
 			assert.Zero(t, exit, out)
 		})
+	}
+}
+
+// firstBootTimeout bounds waiting for the image's first-boot provisioning.
+const firstBootTimeout = 60 * time.Second
+
+// waitForFirstBoot waits until the image ran its first-boot
+// uci-defaults scripts, which stage uci changes for their own configs
+// for a few seconds after the container reports ready.
+func waitForFirstBoot(t *testing.T, env *framework.Env) {
+	t.Helper()
+
+	poll := time.NewTicker(time.Second)
+	defer poll.Stop()
+
+	deadline := time.NewTimer(firstBootTimeout)
+	defer deadline.Stop()
+
+	for {
+		exit, out := env.Exec(t, "ls", "/etc/uci-defaults")
+		if exit != 0 || strings.TrimSpace(out) == "" {
+			return
+		}
+
+		select {
+		case <-t.Context().Done():
+			t.Fatal("waiting for first-boot uci-defaults")
+		case <-deadline.C:
+			t.Fatalf("waiting for first-boot uci-defaults, still present: %s", out)
+		case <-poll.C:
+		}
 	}
 }
