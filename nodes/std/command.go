@@ -77,9 +77,6 @@ type Command struct {
 	// Executed with the same Shell, Args, Env and Dir as Command.
 	OnlyIf string
 
-	// run executes the interpreter and returns combined output.
-	run func(wire tensile.Wire, args ...string) ([]byte, error)
-
 	// out is the combined output of the executed command for Report.
 	out []byte
 }
@@ -215,10 +212,6 @@ func (c *Command) exec(wire tensile.Wire, command string) ([]byte, error) {
 		return nil, err
 	}
 	args = append(args, command)
-
-	if c.run != nil {
-		return c.run(wire, args...)
-	}
 
 	//nolint:gosec // running user-supplied commands is the purpose of this node
 	cmd := exec.CommandContext(wire.Context(), c.shell(), args...)

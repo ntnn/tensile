@@ -15,8 +15,6 @@ func init() {
 
 // Pacman manages packages through pacman.
 type Pacman struct {
-	// run executes pacman with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 	// available reports whether pacman is present.
 	available func() bool
 }
@@ -93,9 +91,6 @@ func notFound(out []byte) bool {
 }
 
 func (p *Pacman) pacman(ctx context.Context, args ...string) ([]byte, error) {
-	if p.run != nil {
-		return p.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed flags plus the package name
 	return exec.CommandContext(ctx, "pacman", args...).CombinedOutput()
 }

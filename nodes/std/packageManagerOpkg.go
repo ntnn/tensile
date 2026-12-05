@@ -16,8 +16,6 @@ func init() {
 
 // Opkg manages packages through opkg.
 type Opkg struct {
-	// run executes opkg with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 	// available reports whether opkg is present.
 	available func() bool
 }
@@ -84,9 +82,6 @@ func (o *Opkg) Remove(ctx context.Context, name string) error {
 }
 
 func (o *Opkg) opkg(ctx context.Context, args ...string) ([]byte, error) {
-	if o.run != nil {
-		return o.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus the package name
 	return exec.CommandContext(ctx, "opkg", args...).CombinedOutput()
 }

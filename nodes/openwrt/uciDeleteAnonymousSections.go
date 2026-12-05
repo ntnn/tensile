@@ -31,9 +31,6 @@ type UCIDeleteAnonymousSections struct {
 	Config string
 	// Type is the section type to delete anonymous sections of.
 	Type string
-
-	// run executes uci with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 }
 
 // Validate implements [tensile.Validator].
@@ -163,9 +160,6 @@ func (d *UCIDeleteAnonymousSections) resolve(ctx context.Context, path string) (
 }
 
 func (d *UCIDeleteAnonymousSections) uci(ctx context.Context, args ...string) ([]byte, error) {
-	if d.run != nil {
-		return d.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus managed uci paths
 	return exec.CommandContext(ctx, "uci", args...).CombinedOutput()
 }

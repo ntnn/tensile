@@ -47,9 +47,6 @@ type UCIOption[T UCIValue] struct {
 	// Empty means [tensile.Present].
 	// [tensile.ReadOnly] is not supported.
 	State tensile.State
-
-	// run executes uci with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 }
 
 // Validate implements [tensile.Validator].
@@ -251,9 +248,6 @@ func (o *UCIOption[T]) desired() tensile.State {
 }
 
 func (o *UCIOption[T]) uci(ctx context.Context, args ...string) ([]byte, error) {
-	if o.run != nil {
-		return o.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus managed uci paths
 	return exec.CommandContext(ctx, "uci", args...).CombinedOutput()
 }

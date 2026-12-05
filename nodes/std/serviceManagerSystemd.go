@@ -16,9 +16,8 @@ func init() {
 
 // Systemd manages services through systemctl.
 type Systemd struct {
-	// run executes systemctl with args and returns combined output.
-	run func(ctx context.Context, args ...string) ([]byte, error)
 	// available reports whether systemd is present.
+	// Test seam for hosts that run systemd.
 	available func() bool
 }
 
@@ -36,24 +35,12 @@ func (systemd *Systemd) Handles(ctx context.Context, name string) (bool, error) 
 
 // Status implements [ServiceManager].
 func (systemd *Systemd) Status(ctx context.Context, name string) (ServiceStatus, error) {
-	var status ServiceStatus
-
 	props, err := systemd.show(ctx, name)
 	if err != nil {
-		return status, err
+		return ServiceStatus{}, err
 	}
 
-	switch loadState := props["LoadState"]; loadState {
-	case "loaded", "masked":
-	default:
-		return status, fmt.Errorf("unit %q has load state %q", name, loadState)
-	}
-
-	unitFileState := props["UnitFileState"]
-	status.Enabled = unitFileState == "enabled" || unitFileState == "enabled-runtime"
-	status.Active = props["ActiveState"] == "active"
-
-	return status, nil
+	return systemdStatus(name, props)
 }
 
 // Apply implements [ServiceManager].
@@ -99,6 +86,11 @@ func (systemd *Systemd) show(ctx context.Context, name string) (map[string]strin
 		return nil, fmt.Errorf("running systemctl show: %w", err)
 	}
 
+	return parseSystemctlShow(out), nil
+}
+
+// parseSystemctlShow parses `systemctl show` output into a property=value.
+func parseSystemctlShow(out []byte) map[string]string {
 	props := map[string]string{}
 	for line := range strings.Lines(string(out)) {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -107,7 +99,25 @@ func (systemd *Systemd) show(ctx context.Context, name string) (map[string]strin
 		}
 		props[key] = value
 	}
-	return props, nil
+	return props
+}
+
+// systemdStatus reads the service status out of `systemctl show` properties.
+// A unit that is not loaded, or that failed to load, has no state to converge on.
+func systemdStatus(name string, props map[string]string) (ServiceStatus, error) {
+	var status ServiceStatus
+
+	switch loadState := props["LoadState"]; loadState {
+	case "loaded", "masked":
+	default:
+		return status, fmt.Errorf("unit %q has load state %q", name, loadState)
+	}
+
+	unitFileState := props["UnitFileState"]
+	status.Enabled = unitFileState == "enabled" || unitFileState == "enabled-runtime"
+	status.Active = props["ActiveState"] == "active"
+
+	return status, nil
 }
 
 func (systemd *Systemd) transition(ctx context.Context, verb, name string) error {
@@ -119,9 +129,6 @@ func (systemd *Systemd) transition(ctx context.Context, verb, name string) error
 }
 
 func (systemd *Systemd) systemctl(ctx context.Context, args ...string) ([]byte, error) {
-	if systemd.run != nil {
-		return systemd.run(ctx, args...)
-	}
 	//nolint:gosec // args are fixed verbs plus the unit name
 	return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
 }

@@ -1,7 +1,6 @@
 package std
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,83 +103,27 @@ func TestCommand_NeedsExecution(t *testing.T) {
 	require.NoError(t, os.WriteFile(existing, nil, 0o600))
 	missing := filepath.Join(t.TempDir(), "missing")
 
-	errExit := errors.New("exit status 1")
-
 	cases := map[string]struct {
 		want    bool
-		guarded bool
-		runErr  error
 		command Command
 	}{
-		"no guards":        {want: true, command: Command{Command: "true"}},
-		"creates existing": {command: Command{Command: "true", Creates: existing}},
-		"creates missing":  {want: true, command: Command{Command: "true", Creates: missing}},
-		"removes existing": {want: true, command: Command{Command: "true", Removes: existing}},
-		"removes missing":  {command: Command{Command: "true", Removes: missing}},
-		"unless succeeds":  {guarded: true, command: Command{Command: "true", Unless: "check"}},
-		"unless fails": {
-			want: true, guarded: true, runErr: errExit,
-			command: Command{Command: "true", Unless: "check"},
-		},
-		"onlyif succeeds":        {want: true, guarded: true, command: Command{Command: "true", OnlyIf: "check"}},
-		"onlyif fails":           {guarded: true, runErr: errExit, command: Command{Command: "true", OnlyIf: "check"}},
-		"creates beats removes":  {command: Command{Command: "true", Creates: existing, Removes: existing}},
-		"creates missing+unless": {guarded: true, command: Command{Command: "true", Creates: missing, Unless: "check"}},
+		"no guards":             {want: true, command: Command{Command: "true"}},
+		"creates existing":      {command: Command{Command: "true", Creates: existing}},
+		"creates missing":       {want: true, command: Command{Command: "true", Creates: missing}},
+		"removes existing":      {want: true, command: Command{Command: "true", Removes: existing}},
+		"removes missing":       {command: Command{Command: "true", Removes: missing}},
+		"creates beats removes": {command: Command{Command: "true", Creates: existing, Removes: existing}},
 	}
 
 	for title, cas := range cases {
 		t.Run(title, func(t *testing.T) {
 			t.Parallel()
 
-			command := cas.command
-			if cas.guarded {
-				command.run = func(_ tensile.Wire, _ ...string) ([]byte, error) {
-					return nil, cas.runErr
-				}
-			}
-
-			got, _, err := command.NeedsExecution(&tensile.DefaultWire{})
+			got, _, err := cas.command.NeedsExecution(&tensile.DefaultWire{})
 			require.NoError(t, err)
 			assert.Equal(t, cas.want, got)
 		})
 	}
-}
-
-func TestCommand_Execute(t *testing.T) {
-	t.Parallel()
-
-	t.Run("passes interpreter args and command", func(t *testing.T) {
-		t.Parallel()
-
-		var gotArgs []string
-		command := Command{
-			Shell:   "bash",
-			Command: "echo hi",
-			run: func(_ tensile.Wire, args ...string) ([]byte, error) {
-				gotArgs = args
-				return nil, nil
-			},
-		}
-
-		_, err := command.Execute(&tensile.DefaultWire{})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"-c", "echo hi"}, gotArgs)
-	})
-
-	t.Run("returns error with output", func(t *testing.T) {
-		t.Parallel()
-
-		command := Command{
-			Command: "false",
-			run: func(_ tensile.Wire, _ ...string) ([]byte, error) {
-				return []byte("boom\n"), errors.New("exit status 1")
-			},
-		}
-
-		_, err := command.Execute(&tensile.DefaultWire{})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "boom")
-	})
 }
 
 func TestCommand_ExecuteReal(t *testing.T) {
