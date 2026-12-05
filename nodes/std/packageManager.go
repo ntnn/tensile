@@ -2,6 +2,7 @@ package std
 
 import (
 	"context"
+	"strings"
 )
 
 // PackageManager queries and changes installed packages.
@@ -37,4 +38,16 @@ func PackageManagerByName(name string) (PackageManager, error) {
 // that handles the named package.
 func DetectPackageManager(ctx context.Context, name string) (PackageManager, error) {
 	return packageManagers.detect(ctx, name)
+}
+
+// statusInstalled is the status word of the "<want> <flag> <status>" triple
+// dpkg and opkg both report for a package.
+const statusInstalled = "installed"
+
+// statusTripleInstalled reports whether a dpkg or opkg status triple marks the package installed.
+// Only the status decides: "hold ok installed" and "deinstall ok installed"
+// are installed, "install ok half-configured" is not.
+func statusTripleInstalled(triple string) bool {
+	fields := strings.Fields(triple)
+	return len(fields) > 0 && fields[len(fields)-1] == statusInstalled
 }

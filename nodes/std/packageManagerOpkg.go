@@ -31,7 +31,7 @@ func (o *Opkg) Handles(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("opkg info %q: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
-	if len(bytes.TrimSpace(out)) > 0 {
+	if opkgKnown(out) {
 		return true, nil
 	}
 
@@ -39,7 +39,7 @@ func (o *Opkg) Handles(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("opkg status %q: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
-	return len(bytes.TrimSpace(out)) > 0, nil
+	return opkgKnown(out), nil
 }
 
 // Update implements [PackageManager].
@@ -60,7 +60,7 @@ func (o *Opkg) Installed(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("opkg status %q: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
-	return strings.Contains(string(out), "Status: install"), nil
+	return opkgInstalled(out), nil
 }
 
 // Install implements [PackageManager].
@@ -79,6 +79,25 @@ func (o *Opkg) Remove(ctx context.Context, name string) error {
 		return fmt.Errorf("opkg remove %q: %w: %s", name, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// opkgKnown reports whether opkg answered with a record for the package.
+// opkg reports a name it does not know with empty output and exit code 0.
+func opkgKnown(out []byte) bool {
+	return len(bytes.TrimSpace(out)) > 0
+}
+
+// opkgInstalled reports whether an opkg status record marks the package installed.
+// A record without a Status line means opkg does not know the package.
+func opkgInstalled(out []byte) bool {
+	for line := range strings.Lines(string(out)) {
+		status, ok := strings.CutPrefix(strings.TrimSpace(line), "Status:")
+		if !ok {
+			continue
+		}
+		return statusTripleInstalled(status)
+	}
+	return false
 }
 
 func (o *Opkg) opkg(ctx context.Context, args ...string) ([]byte, error) {
