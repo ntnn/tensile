@@ -13,7 +13,7 @@ func TestPackagePacman(t *testing.T) {
 
 	env := framework.SharedContainer(t, framework.ArchLinux, framework.Scenario{Name: "packagepacman"})
 
-	exit, out := env.Exec(t, "pacman", "-Sy", "--noconfirm")
+	exit, out := env.Exec(t, "pacman", "-Syu", "--noconfirm")
 	require.Zero(t, exit, out)
 
 	// removal target for the scenario
